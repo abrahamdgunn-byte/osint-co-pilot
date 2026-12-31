@@ -63,6 +63,24 @@ def using_sample_data() -> bool:
     return api_key() == ""
 
 
+_UUID_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+
+
+def describe_configured_key_shape(raw: str | None = None) -> dict[str, Any]:
+    """Non-secret diagnostics for the configured Companies House API key."""
+    cleaned = sanitize_api_key(
+        raw if raw is not None else os.environ.get("COMPANIES_HOUSE_API_KEY", "")
+    )
+    return {
+        "configured": len(cleaned) > 0,
+        "length": len(cleaned),
+        "looks_like_uuid": bool(cleaned) and bool(_UUID_RE.fullmatch(cleaned)),
+    }
+
+
 def looks_like_company_number(query: str) -> bool:
     return bool(re.fullmatch(r"[A-Za-z0-9]{6,8}", str(query or "").strip()))
 

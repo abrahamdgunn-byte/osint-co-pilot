@@ -83,3 +83,19 @@ def test_format_http_error_includes_body_without_key():
     assert "Invalid Authorization header" in message
     assert "secret-key-value" not in message
     assert "?q=" not in message
+
+
+def test_describe_configured_key_shape_hides_value():
+    assert companies_house.describe_configured_key_shape(
+        "11111111-2222-3333-4444-555555555555"
+    ) == {"configured": True, "length": 36, "looks_like_uuid": True}
+    assert companies_house.describe_configured_key_shape("this is not a key") == {
+        "configured": True,
+        "length": 17,
+        "looks_like_uuid": False,
+    }
+    assert companies_house.describe_configured_key_shape("") == {
+        "configured": False,
+        "length": 0,
+        "looks_like_uuid": False,
+    }

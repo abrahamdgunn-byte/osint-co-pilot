@@ -4,6 +4,7 @@ import {
   basicAuthToken,
   buildCompanyUrl,
   buildSearchUrl,
+  describeConfiguredKeyShape,
   formatHttpError,
   looksLikeCompanyNumber,
   sanitizeApiKey,
@@ -112,5 +113,17 @@ describe("Companies House request shape", () => {
     assert.match(message, /Invalid Authorization header/);
     assert.doesNotMatch(message, /secret-key-value/);
     assert.doesNotMatch(message, /\?q=/);
+  });
+
+  it("reports key shape without exposing the value", () => {
+    const uuidShape = describeConfiguredKeyShape("11111111-2222-3333-4444-555555555555");
+    assert.deepEqual(uuidShape, { configured: true, length: 36, looks_like_uuid: true });
+    const proseShape = describeConfiguredKeyShape("this is not a key");
+    assert.deepEqual(proseShape, { configured: true, length: 17, looks_like_uuid: false });
+    assert.deepEqual(describeConfiguredKeyShape(""), {
+      configured: false,
+      length: 0,
+      looks_like_uuid: false,
+    });
   });
 });
