@@ -6,5 +6,5 @@ export default async function handler(req, res) {
     res.status(405).json({ detail: "method not allowed" });
     return;
   }
-  await run(res, (query) => reviewQueue(query));
+  await run(req, res, (query) => reviewQueue(query));
 }
