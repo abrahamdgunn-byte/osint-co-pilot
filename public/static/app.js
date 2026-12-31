@@ -32,9 +32,10 @@ function showScreen(name) {
 
 async function refreshStatus() {
   const status = await api("/api/status");
-  const sample = status.sample_data ? "Sample Companies House data." : "Live Companies House.";
+  const sample = status.sample_data ? "Sample source data." : "Live source data.";
+  const sources = status.source || "Sources";
   document.getElementById("status").textContent =
-    `${sample} Ledger entries: ${status.chain.entries}. Chain ${status.chain.ok ? "verified" : "broken"}.`;
+    `${sample} ${sources}. Ledger entries: ${status.chain.entries}. Chain ${status.chain.ok ? "verified" : "broken"}.`;
 }
 
 document.querySelectorAll(".tabs button").forEach((button) => {

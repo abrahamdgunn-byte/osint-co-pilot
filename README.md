@@ -4,7 +4,7 @@ Provenance-first OSINT workspace. Phase 1 collects from free sources, holds ever
 
 ## Phase 1
 
-- Free sources only. The vertical slice connector is Companies House. OpenSanctions non-commercial, official sanctions lists, RDAP, crt.sh, and the Wayback Machine are approved in the license matrix and are not connected yet.
+- Free sources only. Connected: Companies House and OpenSanctions (non-commercial Creative Commons Attribution-NonCommercial 4.0). Approved but not connected: official sanctions lists, RDAP, crt.sh, and the Wayback Machine.
 - Screens: seed search, review queue, evidence-linked graph and timeline, basic ACH matrix, citation-forced report.
 - Out of scope: monitoring, paid sources, and a full multi-agent critic.
 
@@ -22,6 +22,8 @@ env -u DATABASE_URL npm run dev
 Open `http://127.0.0.1:3000`.
 
 Live Companies House calls need `COMPANIES_HOUSE_API_KEY`. If that variable is unset, the connector uses the labeled sample fixtures in `fixtures/companies_house/`.
+
+Live OpenSanctions match calls need `OPENSANCTIONS_API_KEY`. If that variable is unset, the connector uses the labeled sample fixtures in `fixtures/opensanctions/`. OpenSanctions data is Creative Commons Attribution-NonCommercial 4.0 and Phase 1 use is non-commercial only.
 
 The Python modules under `app/` remain the original Phase 1 implementation and are covered by pytest against a local PostgreSQL database.
 

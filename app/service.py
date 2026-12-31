@@ -9,7 +9,7 @@ from typing import Any
 import psycopg
 
 from app import ledger
-from app.connectors import companies_house
+from app.connectors import companies_house, list_connectors, opensanctions
 from app.entity_resolution import names_look_similar, person_key
 from app.report import ReportError, generate_report
 
@@ -35,8 +35,9 @@ def _jsonable(row: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
-def _excerpt(payload: dict[str, Any]) -> str:
-    body = payload.get("body", payload)
+def _excerpt(record: dict[str, Any]) -> str:
+    body = record.get("body", record)
+    source_id = str(record.get("source_id") or "source")
     if isinstance(body, dict):
         if "company_name" in body:
             return f"{body.get('company_name')} ({body.get('company_number')}), status {body.get('company_status')}"
@@ -45,8 +46,17 @@ def _excerpt(payload: dict[str, Any]) -> str:
             for item in body["items"][:4]:
                 if isinstance(item, dict):
                     titles.append(str(item.get("title") or item.get("name") or item.get("company_number")))
-            return "; ".join(titles) if titles else "Companies House list response"
-    return "Companies House record"
+            return "; ".join(titles) if titles else f"{source_id} list response"
+        if isinstance(body.get("responses"), dict):
+            matches = opensanctions.flatten_matches({"body": body})
+            if not matches:
+                return "OpenSanctions: no match candidates"
+            parts = []
+            for item in matches[:4]:
+                result = item.get("result") or {}
+                parts.append(f"{result.get('caption') or result.get('id')} (score {result.get('score', 'n/a')})")
+            return "; ".join(parts)
+    return f"{source_id} record"
 
 
 def _existing_entity_keys(conn: psycopg.Connection) -> set[str]:
@@ -112,7 +122,9 @@ def _write_evidence(conn: psycopg.Connection, record: dict[str, Any]) -> dict[st
         "kind": record["kind"],
         "sample": record["sample"],
         "body": record["body"],
-        "excerpt": _excerpt({"body": record["body"]}),
+        "excerpt": _excerpt(record),
+        "license": record.get("license"),
+        "attribution": record.get("attribution"),
     }
     return ledger.append_entry(
         conn,
@@ -134,6 +146,7 @@ def _assert_entity(
     identifiers: dict[str, Any],
     attributes: dict[str, Any],
     evidence_ids: list[int],
+    source_id: str = companies_house.SOURCE_ID,
 ) -> dict[str, Any] | None:
     if entity_key in _existing_entity_keys(conn):
         return None
@@ -141,7 +154,7 @@ def _assert_entity(
     entry = ledger.append_entry(
         conn,
         entry_type="entity_assertion",
-        source_id=companies_house.SOURCE_ID,
+        source_id=source_id,
         actor=ACTOR_SYSTEM,
         payload={
             "assertion_id": assertion_id,
@@ -185,6 +198,7 @@ def _assert_relationship(
     obj: str,
     attributes: dict[str, Any],
     evidence_ids: list[int],
+    source_id: str = companies_house.SOURCE_ID,
 ) -> dict[str, Any] | None:
     if _existing_relationship(conn, subject, relationship_type, obj):
         return None
@@ -192,7 +206,7 @@ def _assert_relationship(
     entry = ledger.append_entry(
         conn,
         entry_type="relationship_assertion",
-        source_id=companies_house.SOURCE_ID,
+        source_id=source_id,
         actor=ACTOR_SYSTEM,
         payload={
             "assertion_id": assertion_id,
@@ -265,12 +279,107 @@ def _propose_similar_company_merges(conn: psycopg.Connection) -> list[dict[str, 
     return proposals
 
 
+def _screen_with_opensanctions(
+    conn: psycopg.Connection, subjects: list[dict[str, Any]]
+) -> dict[str, Any]:
+    if not subjects:
+        return {
+            "proposed_entities": 0,
+            "proposed_relationships": 0,
+            "sample_data": opensanctions.using_sample_data(),
+            "evidence_id": None,
+        }
+    match_record = opensanctions.match_entities(
+        [
+            {
+                "schema": subject["schema"],
+                "name": subject["name"],
+                "company_number": subject.get("company_number"),
+                "nationality": subject.get("nationality"),
+            }
+            for subject in subjects
+        ]
+    )
+    evidence = _write_evidence(conn, match_record)
+    proposed_entities = 0
+    proposed_relationships = 0
+
+    for match in opensanctions.flatten_matches(match_record):
+        result = match.get("result") or {}
+        os_id = str(result.get("id") or "").strip()
+        if not os_id:
+            continue
+        schema = str(result.get("schema") or (match.get("query") or {}).get("schema") or "Person")
+        entity_type = "organization" if schema in {"Company", "Organization"} else "person"
+        display_name = str(result.get("caption") or result.get("id"))
+        os_key = f"opensanctions:{os_id}"
+        query_id = match.get("query_id")
+        subject = next(
+            (
+                item
+                for item in subjects
+                if (
+                    f"Company:{str(item.get('company_number') or '').casefold()}" == query_id
+                    if item.get("schema") == "Company"
+                    else f"Person:{str(item.get('name') or '').strip().casefold()}" == query_id
+                )
+            ),
+            None,
+        )
+        if subject is None:
+            continue
+        asserted = _assert_entity(
+            conn,
+            entity_key=os_key,
+            entity_type=entity_type,
+            display_name=display_name,
+            identifiers={
+                "opensanctions_id": os_id,
+                "datasets": result.get("datasets") or [],
+            },
+            attributes={
+                "score": result.get("score"),
+                "topics": (result.get("properties") or {}).get("topics") or [],
+                "sample": match_record["sample"],
+                "license": opensanctions.LICENSE,
+                "attribution": opensanctions.ATTRIBUTION,
+            },
+            evidence_ids=[evidence["id"]],
+            source_id=opensanctions.SOURCE_ID,
+        )
+        if asserted:
+            proposed_entities += 1
+        rel = _assert_relationship(
+            conn,
+            relationship_type="possible_sanctions_match",
+            subject=subject["entity_key"],
+            obj=os_key,
+            attributes={
+                "score": result.get("score"),
+                "query_id": query_id,
+                "sample": match_record["sample"],
+            },
+            evidence_ids=[evidence["id"]],
+            source_id=opensanctions.SOURCE_ID,
+        )
+        if rel:
+            proposed_relationships += 1
+
+    return {
+        "proposed_entities": proposed_entities,
+        "proposed_relationships": proposed_relationships,
+        "sample_data": match_record["sample"],
+        "evidence_id": evidence["id"],
+    }
+
+
 def seed_search(conn: psycopg.Connection, query: str) -> dict[str, Any]:
     search = companies_house.search_companies(query)
     search_entry = _write_evidence(conn, search)
     hits = search["body"].get("items") or []
     proposed_entities = 0
     proposed_relationships = 0
+    screen_subjects: list[dict[str, Any]] = []
 
     for hit in hits:
         number = str(hit.get("company_number") or "").strip()
@@ -294,9 +403,18 @@ def seed_search(conn: psycopg.Connection, query: str) -> dict[str, Any]:
                 "sample": profile["sample"],
             },
             evidence_ids=[search_entry["id"], profile_entry["id"]],
+            source_id=companies_house.SOURCE_ID,
         )
         if asserted:
             proposed_entities += 1
+        screen_subjects.append(
+            {
+                "schema": "Company",
+                "name": company_name,
+                "company_number": number.upper(),
+                "entity_key": company_key,
+            }
+        )
 
         for officer in officers["body"].get("items") or []:
             name = str(officer.get("name") or "").strip()
@@ -311,6 +429,7 @@ def seed_search(conn: psycopg.Connection, query: str) -> dict[str, Any]:
                 identifiers={"name": name},
                 attributes={"sample": officers["sample"]},
                 evidence_ids=[officers_entry["id"]],
+                source_id=companies_house.SOURCE_ID,
             )
             if person:
                 proposed_entities += 1
@@ -324,19 +443,38 @@ def seed_search(conn: psycopg.Connection, query: str) -> dict[str, Any]:
                     "appointed_on": officer.get("appointed_on"),
                 },
                 evidence_ids=[officers_entry["id"]],
+                source_id=companies_house.SOURCE_ID,
             )
             if rel:
                 proposed_relationships += 1
+            screen_subjects.append(
+                {
+                    "schema": "Person",
+                    "name": name,
+                    "nationality": officer.get("nationality"),
+                    "entity_key": officer_key,
+                }
+            )
+
+    sanctions = _screen_with_opensanctions(conn, screen_subjects)
+    proposed_entities += sanctions["proposed_entities"]
+    proposed_relationships += sanctions["proposed_relationships"]
 
     proposals = _propose_similar_company_merges(conn)
     return {
         "query": query.strip(),
-        "sample_data": search["sample"],
+        "sample_data": search["sample"] or sanctions["sample_data"],
         "hits": hits,
         "search_evidence_id": search_entry["id"],
         "proposed_entities": proposed_entities,
         "proposed_relationships": proposed_relationships,
         "merge_proposals": len(proposals),
+        "opensanctions": {
+            "sample_data": sanctions["sample_data"],
+            "evidence_id": sanctions["evidence_id"],
+            "proposed_entities": sanctions["proposed_entities"],
+            "proposed_relationships": sanctions["proposed_relationships"],
+        },
         "chain": ledger.verify_chain(conn),
     }
 
@@ -752,9 +890,11 @@ def build_report(conn: psycopg.Connection, title: str, claims: list[dict[str, An
 
 
 def status(conn: psycopg.Connection) -> dict[str, Any]:
+    connectors = list_connectors()
     chain = ledger.verify_chain(conn)
     return {
-        "sample_data": companies_house.using_sample_data(),
-        "source": "Companies House",
+        "sample_data": any(connector["sample_data"] for connector in connectors),
+        "source": ", ".join(connector["label"] for connector in connectors),
+        "connectors": connectors,
         "chain": chain,
     }

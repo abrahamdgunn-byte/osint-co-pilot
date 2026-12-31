@@ -13,7 +13,7 @@ Phase 1 uses free sources only:
 | Source | Role in Phase 1 |
 | --- | --- |
 | Companies House | UK company search, profile, and officers. This is the connector in the vertical slice. |
-| OpenSanctions (non-commercial) | Documented and license-approved. Connector deferred until after the Companies House slice. |
+| OpenSanctions (non-commercial) | Screens seed companies and officers. Matches become pending review assertions only. Live match needs an optional API key; fixtures are used otherwise. |
 | Official sanctions lists | Documented and license-approved. Connector deferred. |
 | RDAP | Documented and license-approved. Connector deferred. |
 | crt.sh | Documented and license-approved. Connector deferred. |
@@ -43,7 +43,7 @@ Phase 1 does not include:
 - Monitoring, alerting, or scheduled re-collection.
 - Paid sources, or sources whose license restricts this use.
 - A full multi-agent critic, automated hypothesis ranking, or unattended report writing.
-- Connectors beyond Companies House in this vertical slice.
+- Connectors beyond Companies House and OpenSanctions (non-commercial) in this vertical slice.
 - Account systems, multi-tenant case management, or sharing workflows.
 
 ## Exit criteria for the vertical slice
