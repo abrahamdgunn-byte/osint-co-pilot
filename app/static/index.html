@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OSINT Co-Pilot</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div>
+      <p class="eyebrow">Phase 1 · provenance first</p>
+      <h1>OSINT Co-Pilot</h1>
+    </div>
+    <p id="status" class="status">Checking ledger…</p>
+  </header>
+
+  <nav class="tabs" aria-label="Investigation screens">
+    <button data-screen="search" class="active">Seed search</button>
+    <button data-screen="review">Review queue</button>
+    <button data-screen="graph">Graph and timeline</button>
+    <button data-screen="ach">ACH matrix</button>
+    <button data-screen="report">Report</button>
+  </nav>
+
+  <main>
+    <section id="screen-search" class="screen">
+      <h2>Seed search</h2>
+      <p>Search Companies House by name or company number. Each response is written to the evidence ledger before any assertion is proposed.</p>
+      <form id="search-form" class="row">
+        <input id="query" name="query" value="Northwind" aria-label="Company name or number" required>
+        <button type="submit">Search</button>
+      </form>
+      <p id="search-result" class="note"></p>
+      <ul id="hits" class="cards"></ul>
+    </section>
+
+    <section id="screen-review" class="screen hidden">
+      <h2>Review queue</h2>
+      <p>Accept, reject, or defer each proposed assertion. Decisions are appended. Earlier rows stay in the ledger.</p>
+      <div id="review"></div>
+    </section>
+
+    <section id="screen-graph" class="screen hidden">
+      <h2>Evidence-linked graph</h2>
+      <p>Only accepted entities and relationships appear. Select a node to read the evidence behind it.</p>
+      <div class="graph-layout">
+        <svg id="graph" viewBox="0 0 360 400" role="img" aria-label="Accepted entity graph"></svg>
+        <aside id="evidence-panel">
+          <h3>Evidence</h3>
+          <p class="note">Select a node.</p>
+        </aside>
+      </div>
+      <h3>Timeline</h3>
+      <ol id="timeline" class="timeline"></ol>
+    </section>
+
+    <section id="screen-ach" class="screen hidden">
+      <h2>ACH matrix</h2>
+      <p>Score each evidence item against the competing hypotheses. Scores are manual and appended to the ledger.</p>
+      <div id="ach" class="table-wrap"></div>
+    </section>
+
+    <section id="screen-report" class="screen hidden">
+      <h2>Citation-forced report</h2>
+      <p>Every claim needs at least one ledger citation. The generator refuses an uncited claim.</p>
+      <label>Title <input id="report-title" value="Northwind seed review"></label>
+      <div id="claims"></div>
+      <p class="note">Remove a claim if it should not appear in the report.</p>
+      <div class="row">
+        <button id="add-claim" type="button">Add claim</button>
+        <button id="make-report" type="button">Generate report</button>
+      </div>
+      <pre id="report-output" class="report"></pre>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

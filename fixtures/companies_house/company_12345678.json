@@ -1,0 +1,15 @@
+{
+  "company_name": "NORTHWIND ANALYTICS LTD",
+  "company_number": "12345678",
+  "company_status": "active",
+  "type": "ltd",
+  "date_of_creation": "2018-04-12",
+  "jurisdiction": "england-wales",
+  "sic_codes": ["62012"],
+  "registered_office_address": {
+    "address_line_1": "14 Sample Wharf",
+    "locality": "London",
+    "postal_code": "EC2A 1AA",
+    "country": "United Kingdom"
+  }
+}

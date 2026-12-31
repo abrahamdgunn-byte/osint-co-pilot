@@ -1,0 +1,37 @@
+[
+  {
+    "pair_id": "same-company-number",
+    "left": "company:12345678",
+    "right": "company:12345678",
+    "same_entity": true,
+    "predicted_merge": true
+  },
+  {
+    "pair_id": "similar-name-different-company",
+    "left": "company:12345678",
+    "right": "company:12345679",
+    "same_entity": false,
+    "predicted_merge": true
+  },
+  {
+    "pair_id": "officer-and-unrelated-company",
+    "left": "person:jane-doe",
+    "right": "company:99887766",
+    "same_entity": false,
+    "predicted_merge": false
+  },
+  {
+    "pair_id": "missed-same-officer",
+    "left": "person:jane-doe:12345678",
+    "right": "person:jane-doe:55550000",
+    "same_entity": true,
+    "predicted_merge": false
+  },
+  {
+    "pair_id": "distinct-companies",
+    "left": "company:12345678",
+    "right": "company:99887766",
+    "same_entity": false,
+    "predicted_merge": false
+  }
+]
