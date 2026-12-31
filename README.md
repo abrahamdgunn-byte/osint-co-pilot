@@ -28,14 +28,17 @@ The Python modules under `app/` remain the original Phase 1 implementation and a
 ## Evaluation
 
 ```bash
+npm run eval
+# or
 .venv/bin/python evaluation/harness.py evaluation/labeled_pairs.json
 ```
 
-The harness reports precision, recall, F1, and false-merge rate for labeled entity-resolution pairs.
+The harness scores labeled entity-resolution pairs against the live Phase 1 merge-proposer rules. It reports precision, recall, F1, and false-merge rate. Pass `--recorded` to score `predicted_merge` values stored in the file instead.
 
 ## Tests
 
 ```bash
+npm test
 .venv/bin/pytest
 ```
 

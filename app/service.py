@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import datetime
 from typing import Any
@@ -11,6 +10,7 @@ import psycopg
 
 from app import ledger
 from app.connectors import companies_house
+from app.entity_resolution import names_look_similar, person_key
 from app.report import ReportError, generate_report
 
 ACTOR_SYSTEM = "system"
@@ -33,26 +33,6 @@ def _jsonable(row: dict[str, Any]) -> dict[str, Any]:
         else:
             out[key] = value
     return out
-
-
-def _normalize_company_name(name: str) -> str:
-    text = name.casefold()
-    text = re.sub(r"[^a-z0-9\s]", " ", text)
-    text = re.sub(r"\b(ltd|limited|plc|llp|llc)\b", " ", text)
-    return re.sub(r"\s+", " ", text).strip()
-
-
-def _names_look_similar(left: str, right: str) -> bool:
-    a = _normalize_company_name(left)
-    b = _normalize_company_name(right)
-    if not a or not b or a == b:
-        return bool(a) and a == b
-    return a.startswith(b) or b.startswith(a)
-
-
-def _person_key(name: str) -> str:
-    slug = re.sub(r"[^a-z0-9]+", "-", name.casefold()).strip("-")
-    return f"person:{slug or 'unknown'}"
 
 
 def _excerpt(payload: dict[str, Any]) -> str:
@@ -263,7 +243,7 @@ def _propose_similar_company_merges(conn: psycopg.Connection) -> list[dict[str, 
         for right in companies[i + 1 :]:
             if left["entity_key"] == right["entity_key"]:
                 continue
-            if not _names_look_similar(left["display_name"], right["display_name"]):
+            if not names_look_similar(left["display_name"], right["display_name"]):
                 continue
             a, b = sorted((left["entity_key"], right["entity_key"]))
             if _merge_already_recorded(conn, a, b):
@@ -322,10 +302,10 @@ def seed_search(conn: psycopg.Connection, query: str) -> dict[str, Any]:
             name = str(officer.get("name") or "").strip()
             if not name:
                 continue
-            person_key = _person_key(name)
+            officer_key = person_key(name)
             person = _assert_entity(
                 conn,
-                entity_key=person_key,
+                entity_key=officer_key,
                 entity_type="person",
                 display_name=name,
                 identifiers={"name": name},
@@ -337,7 +317,7 @@ def seed_search(conn: psycopg.Connection, query: str) -> dict[str, Any]:
             rel = _assert_relationship(
                 conn,
                 relationship_type="officer_of",
-                subject=person_key,
+                subject=officer_key,
                 obj=company_key,
                 attributes={
                     "officer_role": officer.get("officer_role"),
