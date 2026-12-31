@@ -1,7 +1,20 @@
+import base64
+
 from app.connectors import companies_house
 
 
-def test_sanitize_api_key_strips_quotes_and_control_chars():
+def test_build_authorization_header_exact_for_known_uuid():
+    uuid = "11111111-2222-3333-4444-555555555555"
+    expected = "Basic " + base64.b64encode(f"{uuid}:".encode("utf-8")).decode("ascii")
+    assert expected == "Basic MTExMTExMTEtMjIyMi0zMzMzLTQ0NDQtNTU1NTU1NTU1NTU1Og=="
+    assert companies_house.build_authorization_header(uuid) == expected
+
+
+def test_sanitize_api_key_extracts_uuid_from_paste_junk():
+    uuid = "11111111-2222-3333-4444-555555555555"
+    assert companies_house.sanitize_api_key(f'\u200b"{uuid}"\n') == uuid
+    assert companies_house.sanitize_api_key(f"\u201c{uuid}\u201d") == uuid
+    assert companies_house.sanitize_api_key(f"Basic {uuid}") == uuid
     assert companies_house.sanitize_api_key('  "abc123"\n') == "abc123"
 
 
@@ -36,7 +49,7 @@ def test_search_by_company_number_uses_profile_endpoint(monkeypatch):
                 "date_of_creation": "1947-11-27",
             }
 
-    def fake_get(url, auth=None, timeout=20.0, headers=None):
+    def fake_get(url, timeout=20.0, headers=None, auth=None):
         calls.append({"url": url, "auth": auth, "headers": headers})
         return FakeResponse()
 
@@ -47,7 +60,10 @@ def test_search_by_company_number_uses_profile_endpoint(monkeypatch):
     assert len(calls) == 1
     assert calls[0]["url"].endswith("/company/00445790")
     assert "/search/companies" not in calls[0]["url"]
-    assert calls[0]["auth"] == ("test-key", "")
+    assert calls[0]["auth"] is None
+    assert calls[0]["headers"]["Authorization"] == companies_house.build_authorization_header(
+        "test-key"
+    )
 
 
 def test_name_search_uses_search_endpoint(monkeypatch):
@@ -61,7 +77,7 @@ def test_name_search_uses_search_endpoint(monkeypatch):
         def json(self):
             return {"items": [{"title": "TESCO PLC", "company_number": "00445790"}]}
 
-    def fake_get(url, auth=None, timeout=20.0, headers=None):
+    def fake_get(url, timeout=20.0, headers=None, auth=None):
         calls.append({"url": url, "auth": auth})
         return FakeResponse()
 
@@ -83,3 +99,32 @@ def test_format_http_error_includes_body_without_key():
     assert "Invalid Authorization header" in message
     assert "secret-key-value" not in message
     assert "?q=" not in message
+
+
+def test_describe_configured_key_shape_hides_value():
+    assert companies_house.describe_configured_key_shape(
+        "11111111-2222-3333-4444-555555555555"
+    ) == {
+        "configured": True,
+        "length": 36,
+        "looks_like_uuid": True,
+        "authorization_header_well_formed": True,
+    }
+    assert companies_house.describe_configured_key_shape("this is not a key") == {
+        "configured": True,
+        "length": 17,
+        "looks_like_uuid": False,
+        "authorization_header_well_formed": True,
+    }
+    assert companies_house.describe_configured_key_shape("") == {
+        "configured": False,
+        "length": 0,
+        "looks_like_uuid": False,
+        "authorization_header_well_formed": False,
+    }
+    junked = companies_house.describe_configured_key_shape(
+        '\u200b"11111111-2222-3333-4444-555555555555"\n'
+    )
+    assert junked["looks_like_uuid"] is True
+    assert junked["length"] == 36
+    assert junked["authorization_header_well_formed"] is True

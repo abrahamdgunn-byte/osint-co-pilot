@@ -4,12 +4,15 @@ Live calls go only to api.company-information.service.gov.uk.
 When COMPANIES_HOUSE_API_KEY is unset, recorded fixtures are used and marked as sample data.
 
 Auth uses HTTP Basic with the API key as the username and an empty password.
-A malformed Basic header yields HTTP 400 from Companies House
-("Invalid Authorization header"), not 401.
+Companies House returns HTTP 400 "Invalid Authorization header" for a
+structurally malformed Basic header and for a well-formed header whose decoded
+username contains non-token bytes (paste junk, smart quotes, zero-width chars).
+A clean wrong key returns 401.
 """
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import re
@@ -38,7 +41,17 @@ ATTRIBUTION = (
 MAX_ITEMS_PER_PAGE = 100
 DEFAULT_SEARCH_PAGE_SIZE = 10
 DEFAULT_OFFICERS_PAGE_SIZE = 50
-_CONTROL_CHARS = re.compile(r"[\x00-\x1f\x7f]")
+_UUID_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+    re.IGNORECASE,
+)
+_UUID_FULL_RE = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+    re.IGNORECASE,
+)
+_KEY_JUNK = re.compile(r"[\x00-\x1f\x7f-\x9f\ufeff\u200b-\u200d\u2060\u00ad]")
+_WRAPPING_QUOTES = re.compile(r"""^[\s"'“”‘’`]+|[\s"'“”‘’`]+$""")
+_BASIC_AUTH_HEADER = re.compile(r"^Basic [A-Za-z0-9+/]+={0,2}$")
 
 
 class CompaniesHouseError(Exception):
@@ -46,13 +59,23 @@ class CompaniesHouseError(Exception):
 
 
 def sanitize_api_key(raw: str | None) -> str:
-    key = str(raw or "").strip()
+    """Normalize a Companies House API key for Basic auth.
+
+    Prefers a UUID substring when present so paste/injection junk around a real
+    key cannot survive into the encoded username (which CH rejects with HTTP 400).
+    """
+    text = str(raw or "")
+    match = _UUID_RE.search(text)
+    if match:
+        return match.group(0)
+
+    key = _WRAPPING_QUOTES.sub("", _KEY_JUNK.sub("", text)).strip()
     if len(key) >= 2 and (
         (key.startswith('"') and key.endswith('"'))
         or (key.startswith("'") and key.endswith("'"))
     ):
-        key = key[1:-1].strip()
-    return _CONTROL_CHARS.sub("", key).strip()
+        key = _KEY_JUNK.sub("", key[1:-1]).strip()
+    return _KEY_JUNK.sub("", key).strip()
 
 
 def api_key() -> str:
@@ -61,6 +84,57 @@ def api_key() -> str:
 
 def using_sample_data() -> bool:
     return api_key() == ""
+
+
+def build_authorization_header(key: str) -> str:
+    """Return Authorization value: 'Basic ' + base64(api_key + ':')."""
+    cleaned = sanitize_api_key(key)
+    if not cleaned:
+        raise CompaniesHouseError("COMPANIES_HOUSE_API_KEY is not set")
+    credentials = f"{cleaned}:"
+    token = base64.b64encode(credentials.encode("utf-8")).decode("ascii")
+    header = f"Basic {token}"
+    if not is_authorization_header_well_formed(header, cleaned):
+        raise CompaniesHouseError("Companies House auth header formatting failed")
+    return header
+
+
+def is_authorization_header_well_formed(header: str, expected_key: str) -> bool:
+    if not isinstance(header, str) or not _BASIC_AUTH_HEADER.fullmatch(header):
+        return False
+    if header.startswith("Basic  "):
+        return False
+    token = header[len("Basic ") :]
+    try:
+        decoded = base64.b64decode(token, validate=True).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
+        return False
+    if decoded != f"{expected_key}:":
+        return False
+    if re.search(r"[\x00-\x1f\x7f]", decoded):
+        return False
+    return True
+
+
+def describe_configured_key_shape(raw: str | None = None) -> dict[str, Any]:
+    """Non-secret diagnostics for the configured Companies House API key."""
+    cleaned = sanitize_api_key(
+        raw if raw is not None else os.environ.get("COMPANIES_HOUSE_API_KEY", "")
+    )
+    well_formed = False
+    if cleaned:
+        try:
+            well_formed = is_authorization_header_well_formed(
+                build_authorization_header(cleaned), cleaned
+            )
+        except CompaniesHouseError:
+            well_formed = False
+    return {
+        "configured": len(cleaned) > 0,
+        "length": len(cleaned),
+        "looks_like_uuid": bool(cleaned) and bool(_UUID_FULL_RE.fullmatch(cleaned)),
+        "authorization_header_well_formed": well_formed,
+    }
 
 
 def looks_like_company_number(query: str) -> bool:
@@ -171,9 +245,11 @@ def _live_get(url: str) -> dict[str, Any]:
     try:
         response = httpx.get(
             url,
-            auth=(key, ""),
             timeout=20.0,
-            headers={"Accept": "application/json"},
+            headers={
+                "Accept": "application/json",
+                "Authorization": build_authorization_header(key),
+            },
         )
     except httpx.HTTPError as exc:
         raise CompaniesHouseError(f"Companies House request failed: {exc}") from exc

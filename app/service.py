@@ -896,5 +896,6 @@ def status(conn: psycopg.Connection) -> dict[str, Any]:
         "sample_data": any(connector["sample_data"] for connector in connectors),
         "source": ", ".join(connector["label"] for connector in connectors),
         "connectors": connectors,
+        "companies_house_api_key": companies_house.describe_configured_key_shape(),
         "chain": chain,
     }
