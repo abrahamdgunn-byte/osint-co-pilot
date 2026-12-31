@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Score labeled entity-resolution pairs.
 
-Each pair records whether two mentions are the same entity and whether the
-system predicted a merge.
+Each pair records whether two mentions are the same entity. By default the
+harness fills predicted_merge from the live Phase 1 merge-proposer rules in
+app.entity_resolution. Pass --recorded to score a file that already stores
+predicted_merge values.
 
 Positive class: a predicted merge.
 
@@ -23,6 +25,12 @@ import sys
 from pathlib import Path
 from typing import Any
 
+ROOT = Path(__file__).resolve().parent.parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+from app.entity_resolution import apply_system_predictions
+
 
 def _as_bool(value: Any, field: str, pair_id: str) -> bool:
     if isinstance(value, bool):
@@ -30,7 +38,7 @@ def _as_bool(value: Any, field: str, pair_id: str) -> bool:
     raise ValueError(f"pair {pair_id}: {field} must be a boolean")
 
 
-def load_pairs(path: Path) -> list[dict[str, Any]]:
+def load_pairs(path: Path, *, use_system_predictions: bool = True) -> list[dict[str, Any]]:
     raw = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(raw, list) or not raw:
         raise ValueError("labeled pairs must be a non-empty JSON array")
@@ -39,15 +47,28 @@ def load_pairs(path: Path) -> list[dict[str, Any]]:
         if not isinstance(item, dict):
             raise ValueError(f"pair at index {index} must be an object")
         pair_id = str(item.get("pair_id", index))
-        pairs.append(
-            {
-                "pair_id": pair_id,
-                "same_entity": _as_bool(item.get("same_entity"), "same_entity", pair_id),
-                "predicted_merge": _as_bool(
-                    item.get("predicted_merge"), "predicted_merge", pair_id
-                ),
-            }
-        )
+        pair = {
+            "pair_id": pair_id,
+            "left": str(item.get("left") or ""),
+            "right": str(item.get("right") or ""),
+            "left_name": str(item.get("left_name") or ""),
+            "right_name": str(item.get("right_name") or ""),
+            "same_entity": _as_bool(item.get("same_entity"), "same_entity", pair_id),
+        }
+        if "predicted_merge" in item:
+            pair["predicted_merge"] = _as_bool(
+                item.get("predicted_merge"), "predicted_merge", pair_id
+            )
+        pairs.append(pair)
+
+    if use_system_predictions:
+        return apply_system_predictions(pairs)
+
+    for pair in pairs:
+        if "predicted_merge" not in pair:
+            raise ValueError(
+                f"pair {pair['pair_id']}: predicted_merge is required with --recorded"
+            )
     return pairs
 
 
@@ -110,10 +131,17 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pairs", type=Path, help="JSON file of labeled pairs")
     parser.add_argument("--json", action="store_true", help="print metrics as JSON")
+    parser.add_argument(
+        "--recorded",
+        action="store_true",
+        help="score predicted_merge values stored in the file instead of the live proposer",
+    )
     args = parser.parse_args(argv)
 
     try:
-        metrics = score_pairs(load_pairs(args.pairs))
+        metrics = score_pairs(
+            load_pairs(args.pairs, use_system_predictions=not args.recorded)
+        )
     except (OSError, ValueError, json.JSONDecodeError) as exc:
         print(f"harness error: {exc}", file=sys.stderr)
         return 1

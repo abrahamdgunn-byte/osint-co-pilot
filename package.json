@@ -2,10 +2,17 @@
   "name": "osint-co-pilot",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/migrate.mjs",
-    "start": "next start"
+    "start": "next start",
+    "test": "node --test tests/js/*.test.js",
+    "test:python": "python -m pytest",
+    "eval": "node evaluation/harness.mjs evaluation/labeled_pairs.json",
+    "eval:python": "python evaluation/harness.py evaluation/labeled_pairs.json",
+    "typecheck": "node -e \"console.log('typecheck: skipped (JavaScript project, no TypeScript sources)')\"",
+    "lint": "node scripts/lint.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
