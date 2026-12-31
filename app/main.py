@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 
 from app import db, service
 from app.connectors.companies_house import CompaniesHouseError
+from app.connectors.opensanctions import OpenSanctionsError
 from app.ledger import LedgerError
 from app.report import ReportError
 
@@ -70,7 +71,7 @@ def _run(fn, *args, **kwargs):
             status_code=400,
             detail={"message": str(exc), "problems": exc.problems},
         ) from exc
-    except CompaniesHouseError as exc:
+    except (CompaniesHouseError, OpenSanctionsError) as exc:
         conn.rollback()
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except LedgerError as exc:

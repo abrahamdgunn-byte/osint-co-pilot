@@ -19,6 +19,17 @@ API_HOST = "api.company-information.service.gov.uk"
 API_BASE = f"https://{API_HOST}"
 FIXTURE_DIR = Path(__file__).resolve().parents[2] / "fixtures" / "companies_house"
 SOURCE_ID = "companies_house"
+LABEL = "Companies House"
+LICENSE = {
+    "spdx": "OGL-UK-3.0",
+    "name": "Open Government Licence v3.0",
+    "url": "https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/",
+    "use": "attribution-required",
+}
+ATTRIBUTION = (
+    "Contains public sector information licensed under the Open Government Licence v3.0. "
+    "Source: Companies House."
+)
 
 
 class CompaniesHouseError(Exception):
@@ -99,6 +110,8 @@ def _record(
         "retrieved_at": _now(),
         "sample": sample,
         "body": body,
+        "license": LICENSE,
+        "attribution": ATTRIBUTION,
     }
 
 

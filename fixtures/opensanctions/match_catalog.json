@@ -1,0 +1,36 @@
+{
+  "license": {
+    "spdx": "CC-BY-NC-4.0",
+    "name": "Creative Commons Attribution-NonCommercial 4.0 International",
+    "url": "https://creativecommons.org/licenses/by-nc/4.0/",
+    "use": "non-commercial"
+  },
+  "attribution": "OpenSanctions (https://www.opensanctions.org/), Creative Commons Attribution-NonCommercial 4.0. Sample fixture for Phase 1 tests.",
+  "queries": {
+    "Person:doe, jane": {
+      "results": [
+        {
+          "id": "os-sample-jane-doe",
+          "caption": "Jane Doe",
+          "schema": "Person",
+          "score": 0.91,
+          "datasets": ["sample_sanctions"],
+          "properties": {
+            "name": ["Jane Doe", "DOE, Jane"],
+            "topics": ["sanction"],
+            "country": ["gb"]
+          }
+        }
+      ]
+    },
+    "Company:12345678": {
+      "results": []
+    },
+    "Company:12345679": {
+      "results": []
+    },
+    "Person:shah, priya": {
+      "results": []
+    }
+  }
+}
