@@ -12,18 +12,18 @@ See [docs/mvp_scope.md](docs/mvp_scope.md) and [docs/license_matrix.md](docs/lic
 
 ## Run
 
-PostgreSQL must be running. The default URL is `postgresql://lume@127.0.0.1:5432/osint_copilot`.
+The hosted app stores the ledger in Postgres. Locally, with `DATABASE_URL` unset, it uses an embedded Postgres database in `.pglite/`.
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
-createdb osint_copilot
-.venv/bin/uvicorn app.main:app --reload --port 8000
+npm install
+env -u DATABASE_URL npm run dev
 ```
 
-Open `http://127.0.0.1:8000`.
+Open `http://127.0.0.1:3000`.
 
 Live Companies House calls need `COMPANIES_HOUSE_API_KEY`. If that variable is unset, the connector uses the labeled sample fixtures in `fixtures/companies_house/`.
+
+The Python modules under `app/` remain the original Phase 1 implementation and are covered by pytest against a local PostgreSQL database.
 
 ## Evaluation
 

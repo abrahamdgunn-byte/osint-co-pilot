@@ -2,8 +2,6 @@
 -- Hash chaining, entity assertions, relationship assertions, and merge decisions.
 -- Application code computes hashes; triggers refuse UPDATE and DELETE.
 
-CREATE EXTENSION IF NOT EXISTS pgcrypto;
-
 CREATE TABLE ledger_entries (
     id              BIGSERIAL PRIMARY KEY,
     entry_id        UUID NOT NULL DEFAULT gen_random_uuid() UNIQUE,
