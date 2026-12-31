@@ -2,8 +2,10 @@ import assert from "node:assert/strict";
 import { afterEach, describe, it } from "node:test";
 import {
   basicAuthToken,
+  buildAuthorizationHeader,
   buildCompanyUrl,
   buildSearchUrl,
+  describeConfiguredKeyShape,
   formatHttpError,
   looksLikeCompanyNumber,
   sanitizeApiKey,
@@ -20,8 +22,24 @@ afterEach(() => {
 });
 
 describe("Companies House request shape", () => {
-  it("sanitizes keys so Basic auth is key-as-username with empty password", () => {
+  it("builds the exact Basic header for a known UUID", () => {
+    const uuid = "11111111-2222-3333-4444-555555555555";
+    const expected =
+      "Basic " + Buffer.from(`${uuid}:`, "utf8").toString("base64");
+    assert.equal(expected, "Basic MTExMTExMTEtMjIyMi0zMzMzLTQ0NDQtNTU1NTU1NTU1NTU1Og==");
+    assert.equal(buildAuthorizationHeader(uuid), expected);
+    assert.equal(basicAuthToken(uuid), expected.slice("Basic ".length));
+  });
+
+  it("extracts a UUID even when paste junk wraps the key", () => {
+    const uuid = "11111111-2222-3333-4444-555555555555";
+    assert.equal(sanitizeApiKey(`\u200B"${uuid}"\n`), uuid);
+    assert.equal(sanitizeApiKey(`\u201C${uuid}\u201D`), uuid);
+    assert.equal(sanitizeApiKey(`Basic ${uuid}`), uuid);
     assert.equal(sanitizeApiKey('  "abc123"\n'), "abc123");
+  });
+
+  it("sanitizes keys so Basic auth is key-as-username with empty password", () => {
     const token = basicAuthToken("abc123");
     assert.equal(Buffer.from(token, "base64").toString("utf8"), "abc123:");
   });
@@ -72,7 +90,7 @@ describe("Companies House request shape", () => {
     assert.match(calls[0].url, /\/company\/00445790$/);
     assert.doesNotMatch(calls[0].url, /\/search\/companies/);
     const auth = calls[0].options.headers.Authorization;
-    assert.match(auth, /^Basic /);
+    assert.equal(auth, buildAuthorizationHeader("test-key"));
     assert.equal(Buffer.from(auth.slice(6), "base64").toString("utf8"), "test-key:");
   });
 
@@ -112,5 +130,32 @@ describe("Companies House request shape", () => {
     assert.match(message, /Invalid Authorization header/);
     assert.doesNotMatch(message, /secret-key-value/);
     assert.doesNotMatch(message, /\?q=/);
+  });
+
+  it("reports key shape without exposing the value", () => {
+    const uuidShape = describeConfiguredKeyShape("11111111-2222-3333-4444-555555555555");
+    assert.deepEqual(uuidShape, {
+      configured: true,
+      length: 36,
+      looks_like_uuid: true,
+      authorization_header_well_formed: true,
+    });
+    const proseShape = describeConfiguredKeyShape("this is not a key");
+    assert.deepEqual(proseShape, {
+      configured: true,
+      length: 17,
+      looks_like_uuid: false,
+      authorization_header_well_formed: true,
+    });
+    assert.deepEqual(describeConfiguredKeyShape(""), {
+      configured: false,
+      length: 0,
+      looks_like_uuid: false,
+      authorization_header_well_formed: false,
+    });
+    const junked = describeConfiguredKeyShape('\u200B"11111111-2222-3333-4444-555555555555"\n');
+    assert.equal(junked.looks_like_uuid, true);
+    assert.equal(junked.length, 36);
+    assert.equal(junked.authorization_header_well_formed, true);
   });
 });
