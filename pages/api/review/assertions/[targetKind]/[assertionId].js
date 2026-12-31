@@ -6,7 +6,7 @@ export default async function handler(req, res) {
     res.status(405).json({ detail: "method not allowed" });
     return;
   }
-  await run(res, (query) =>
+  await run(req, res, (query) =>
     decideAssertion(query, {
       targetKind: String(req.query.targetKind),
       assertionId: String(req.query.assertionId),

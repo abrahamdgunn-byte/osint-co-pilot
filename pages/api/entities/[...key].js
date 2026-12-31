@@ -8,5 +8,5 @@ export default async function handler(req, res) {
   }
   const parts = req.query.key;
   const entityKey = Array.isArray(parts) ? parts.join("/") : String(parts ?? "");
-  await run(res, (query) => entityEvidence(query, decodeURIComponent(entityKey)));
+  await run(req, res, (query) => entityEvidence(query, decodeURIComponent(entityKey)));
 }
